@@ -1,0 +1,60 @@
+name: scaffold census
+
+on:
+  pull_request:
+    paths:
+      - "tools/scaffold-census.py"
+      - "tools/test-scaffold-census.sh"
+      - "actions/scaffold-census/**"
+      - ".github/workflows/scaffold-census.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/scaffold-census.py"
+      - "tools/test-scaffold-census.sh"
+      - "actions/scaffold-census/**"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test the census
+        run: tools/test-scaffold-census.sh
+
+  action:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write a stub that cites its issue and one that does not
+        run: |
+          mkdir -p probe
+          printf 'void cited(void) { PROBE_NOT_IMPLEMENTED("#1 a stub that cites its issue"); }\n' > probe/cited.c
+          printf 'void uncited(void) { PROBE_NOT_IMPLEMENTED("a stub that cites none"); }\n' > probe/uncited.c
+      - name: The census reads both
+        uses: ./actions/scaffold-census
+        with:
+          include: probe
+          json-out: census.json
+      - name: Both were counted
+        run: python3 -I -c 'import json; totals = json.load(open("census.json"))["totals"]; assert (totals["tracked"], totals["without_issue"]) == (2, 1), totals'
+      - name: A strict census fails on the stub without an issue
+        id: strict
+        continue-on-error: true
+        uses: ./actions/scaffold-census
+        with:
+          include: probe
+          strict: true
+      - name: The strict census was refused
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+        run: test "$OUTCOME" = failure
+      - name: Without the stub that cites no issue, the strict census passes
+        uses: ./actions/scaffold-census
+        with:
+          include: probe
+          exclude: probe/uncited.c
+          strict: true

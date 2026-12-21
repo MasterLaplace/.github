@@ -1,0 +1,52 @@
+name: Census of the scaffold's stubs
+description: >-
+  Count the repository's stubs, tracked (a NOT_IMPLEMENTED call, a _STUB declaration) and
+  untracked (the older forms to migrate), and say for each class, namespace and file whether it
+  exists, is partial or is only a target. Writes the summary to the run's summary, and the census
+  to json-out and markdown-out when they are given. Runs tools/scaffold-census.py on the checkout.
+
+inputs:
+  include:
+    description: >-
+      Globs of the paths to read, relative to the repository's root, separated by spaces or new
+      lines; a glob also matches the paths under a directory it names. Empty reads every C and
+      C++ file.
+    default: ""
+  exclude:
+    description: Globs of the paths never to read, such as third-party code, in the same form.
+    default: ""
+  strict:
+    description: true to fail when a tracked stub cites no issue.
+    default: "false"
+  json-out:
+    description: Where to write the census as JSON, from the repository's root; empty for nowhere.
+    default: ""
+  markdown-out:
+    description: Where to write the summary as Markdown, from the repository's root; empty for the run's summary only.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Count the stubs
+      shell: bash
+      env:
+        INCLUDE: ${{ inputs.include }}
+        EXCLUDE: ${{ inputs.exclude }}
+        STRICT: ${{ inputs.strict }}
+        JSON_OUT: ${{ inputs.json-out }}
+        MARKDOWN_OUT: ${{ inputs.markdown-out }}
+      run: |
+        arguments=()
+        set -f
+        for glob in $INCLUDE; do arguments+=(--include "$glob"); done
+        for glob in $EXCLUDE; do arguments+=(--exclude "$glob"); done
+        set +f
+        if [ "$STRICT" = "true" ]; then arguments+=(--strict); fi
+        if [ -n "$JSON_OUT" ]; then arguments+=(--json "$JSON_OUT"); fi
+        summary="${MARKDOWN_OUT:-$RUNNER_TEMP/scaffold-census.md}"
+        status=0
+        python3 -I "$GITHUB_ACTION_PATH/../../tools/scaffold-census.py" "$GITHUB_WORKSPACE" "${arguments[@]}" \
+            --markdown "$summary" || status=$?
+        if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+        exit "$status"
