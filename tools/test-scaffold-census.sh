@@ -5,13 +5,8 @@ usage() {
     cat <<'EOF'
 Usage: test-scaffold-census.sh
 
-Tests tools/scaffold-census.py on C and C++ fixtures it writes: a class whose every function
-is a stub, a partial class, a complete one, nested namespaces, free C functions, a stub
-citing no issue, an LPL_ASSERT(false && "unimplemented") with its TODO(#N) comment, a
-_STUB declaration on a function that also calls NOT_IMPLEMENTED, a declarations-only
-header, an #if 0 block, a file whose braces do not balance, and comments and literals
-holding fake braces and fake stubs. Checks the statuses, the scopes, the issues, --strict,
---include and --exclude, the usage errors, and that the JSON parses in the documented form.
+Tests tools/scaffold-census.py on C and C++ fixtures it writes: the statuses, the scopes,
+the issues, the options, the usage errors and the form of the JSON.
 Prints one PASS or FAIL line per check, then ALL PASS or the number of failures.
 EOF
 }
@@ -201,7 +196,7 @@ record $? "the JSON parses"
 expect_value "the JSON has the documented keys, in order" \
     "['repo', 'commit', 'generated', 'totals', 'stubs', 'untracked', 'scopes']" "list(d)"
 expect_value "the totals have the documented keys" \
-    "['tracked', 'untracked', 'without_issue', 'scopes'] ['existe', 'partiel', 'cible']" \
+    "['tracked', 'untracked', 'without_issue', 'scopes'] ['exists', 'partial', 'target']" \
     "list(d['totals']), list(d['totals']['scopes'])"
 expect_value "a stub, an untracked form and a scope have the documented keys" \
     "['file', 'line', 'macro', 'scope', 'what', 'issues'] ['file', 'line', 'form', 'scope', 'issues'] ['kind', 'functions', 'stubbed', 'status']" \
@@ -215,20 +210,20 @@ expect_value "nine tracked stubs, three untracked forms, one tracked without an 
 expect_value "fake stubs in comments, literals, #if 0, hidden directories and other files are not counted" "[]" \
     "[s for s in d['stubs'] + d['untracked'] if set(s['issues']) & {'#999', '#998', '#997', '#996', '#995', '#994'}]"
 
-expect_value "a class whose every function is a stub is cible, its constructor included" "cible 4 4" \
+expect_value "a class whose every function is a stub is target, its constructor included" "target 4 4" \
     "d['scopes']['lpl::haptic::Stubbed']['status'], d['scopes']['lpl::haptic::Stubbed']['functions'], d['scopes']['lpl::haptic::Stubbed']['stubbed']"
-expect_value "a class with written and unwritten functions is partiel, its untracked assertion included" "partiel 2 1" \
+expect_value "a class with written and unwritten functions is partial, its untracked assertion included" "partial 2 1" \
     "d['scopes']['lpl::haptic::Partial']['status'], d['scopes']['lpl::haptic::Partial']['functions'], d['scopes']['lpl::haptic::Partial']['stubbed']"
 expect_value "a complete class is not listed without --all" "False" "'lpl::haptic::Complete' in d['scopes']"
-expect_value "a nested namespace whose only function is a stub is cible, and so is its parent" "cible namespace cible" \
+expect_value "a nested namespace whose only function is a stub is target, and so is its parent" "target namespace target" \
     "d['scopes']['lpl::haptic::detail::inner']['status'], d['scopes']['lpl::haptic::detail']['kind'], d['scopes']['lpl::haptic::detail']['status']"
-expect_value "a namespace counts its classes and nested namespaces" "partiel 11 6" \
+expect_value "a namespace counts its classes and nested namespaces" "partial 11 6" \
     "d['scopes']['lpl::haptic']['status'], d['scopes']['lpl::haptic']['functions'], d['scopes']['lpl::haptic']['stubbed']"
-expect_value "a C file with a stubbed and a written function is partiel" "file partiel 3 2" \
+expect_value "a C file with a stubbed and a written function is partial" "file partial 3 2" \
     "d['scopes']['kernel/park.c']['kind'], d['scopes']['kernel/park.c']['status'], d['scopes']['kernel/park.c']['functions'], d['scopes']['kernel/park.c']['stubbed']"
-expect_value "a C file whose only function is a stub is cible" "cible 1 1" \
+expect_value "a C file whose only function is a stub is target" "target 1 1" \
     "d['scopes']['kernel/timer.c']['status'], d['scopes']['kernel/timer.c']['functions'], d['scopes']['kernel/timer.c']['stubbed']"
-expect_value "a namespace of declarations only, with a TODO, is cible" "cible 0" \
+expect_value "a namespace of declarations only, with a TODO, is target" "target 0" \
     "d['scopes']['lpl::pack']['status'], d['scopes']['lpl::pack']['functions']"
 
 stub_scopes="sorted((s['scope'], s['macro']) for s in d['stubs'])"
@@ -267,7 +262,7 @@ record $? "without --json or --markdown, the summary goes to stdout"
 
 python3 -I "$census" "$repo" --all --json "$work/all.json" > /dev/null 2>&1
 json="$work/all.json"
-expect_value "--all lists a complete class as existe, every function counted" "existe 4 0" \
+expect_value "--all lists a complete class as exists, every function counted" "exists 4 0" \
     "d['scopes']['lpl::haptic::Complete']['status'], d['scopes']['lpl::haptic::Complete']['functions'], d['scopes']['lpl::haptic::Complete']['stubbed']"
 expect_value "the totals count every scope, with --all or without" "True" \
     "d['totals']['scopes'] == __import__('json').load(open('$work/census.json'))['totals']['scopes'] and sum(d['totals']['scopes'].values()) == len(d['scopes'])"

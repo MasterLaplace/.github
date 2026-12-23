@@ -7,12 +7,9 @@ Usage: test-config-header.sh
 
 Tests templates/config.h and tools/check-config-header.sh: the template compiles with
 every compiler found (C11 and C++, hosted and freestanding, i686-elf when $CROSS_BIN or
-PATH has it), with a function whose body is only LAPLACE_TEMPLATE_NOT_IMPLEMENTED and no
-return; the stub's call reaches the repository's handler with its file, line and text, and
-refuses a text that is not a literal; a call to a function declared LAPLACE_TEMPLATE_STUB
-warns where it stands, unless LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS is defined; a
-requirement refuses a version too old or of another major, and the check passes a faithful
-copy, fails a drifted one, and --write repairs it.
+PATH has it), a stub stops the program or warns at each call, a requirement refuses a
+version too old or of another major, and the check passes a faithful copy, fails a drifted
+one, and --write repairs it.
 Prints one PASS or FAIL line per check, then ALL PASS or the number of failures.
 EOF
 }

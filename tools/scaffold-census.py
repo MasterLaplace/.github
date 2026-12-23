@@ -5,63 +5,29 @@ usage: tools/scaffold-census.py [<root>] [--include <glob>]... [--exclude <glob>
                                 [--strict] [--json <file>] [--markdown <file>]
 
 Reads the .c, .h, .cpp, .hpp, .inl and .cc files under <root> (the current directory by
-default), except in directories whose name starts with a dot. A glob of --include or
---exclude matches a path relative to <root>, or one of its directories, and its * crosses /
-(render/include/stb_*.h, third_party). With an --include, only the files one matches are
-read; a file an --exclude matches never is.
+default). A glob matches a path relative to <root> or one of its directories, and its *
+crosses /.
 
-A stub is a marker in the code:
-  tracked     a call to a macro whose name ends in NOT_IMPLEMENTED (LPL_NOT_IMPLEMENTED,
-              KERNEL_NOT_IMPLEMENTED, ...), its string literal being the stub's "what"; or a
-              macro whose name ends in _STUB put on a declaration (LPLPLUGIN_STUB("#317 ...")
-              void pulse();), its scope being the function it declares. A function may carry
-              both.
-  untracked   the older forms, listed apart with the exact text found, to be migrated: an
-              assertion of false && "..." or !"..." whose text says unimplemented, not
-              implemented or TODO; a TODO(#N) or TODO(Repo#N) comment; a call to a macro whose
-              name ends in _TODO, such as LPL_TODO. A TODO comment in the same function as
-              such an assertion is folded into it, with its issues.
-The issues a stub cites are its #N and Repo#N references. By convention its text starts with
-one: "#317 map the world position to the nearest actuator", "LplKernel#350 ...".
+  tracked     a call to a ..._NOT_IMPLEMENTED macro, or a declaration under a ..._STUB one;
+  untracked   the older forms to migrate: an assertion of false && "unimplemented", a
+              TODO(#N) comment, a call to a ..._TODO macro.
 
-Comments, string literals, preprocessor lines and the branches #if 0 and #if 1 leave out are
-left out of the analysis of scopes. A small brace analyser reads namespace X {, class X {, struct X { and function
-definitions, qualified or not (A::B::f(...) {), and gives a stub the qualified name of the
-function it stands in, such as lpl::haptic::HapticManager::playAtPosition; a free function
-outside any namespace keeps its name alone. A stub outside any function takes the class or
-namespace around it, or its file. In doubt (braces that do not balance, a stub in a block that
-is none of these), a stub is attached to its file, and the summary says why.
+Each class, each namespace, and each file with free functions gets a status:
+  exists    no stub in it;
+  partial   a stub, and a function without one;
+  target    a stub, and no function without one.
 
-Each class, each namespace, and each file with functions outside any namespace gets a status
-from the functions defined in it, a function declared with a _STUB macro counting as defined:
-  existe   no stub in it;
-  partiel  a stub in it, and a function defined in it without one;
-  cible    a stub in it, and no function defined in it without one: every function is a
-           stub, or none is defined (a scaffold of declarations only).
-A class counts what its body defines and what is defined out of it, with tracked and untracked
-stubs alike; a namespace counts everything in it, nested namespaces and classes included.
+  --json <file>       the whole census, for a program;
+  --markdown <file>   the summary, which goes to stdout without either;
+  --all               lists the scopes without a stub too;
+  --strict            fails when a tracked stub cites no issue (#N or Repo#N).
 
-Outputs:
-  --json <file>       the census for a program: totals, stubs, untracked forms and scopes;
-  --markdown <file>   the summary: totals, one table per module (a path's first directory), the
-                      scopes with a stub, tracked stubs without an issue, forms to migrate, and
-                      the stubs attached to their file in doubt;
-  without either, the summary goes to stdout.
-A scope with no stub is listed only with --all; the totals count every scope.
+Nothing is preprocessed or compiled: a macro is not expanded, every branch of an #if but
+#if 0 and #if 1 is read, a specialization counts with its template, overloads count as one
+function, and a stub in a lambda belongs to the function around it. When the braces of a
+file do not balance, its stubs are attached to the file and the summary says so.
 
-Limits, since nothing is preprocessed or compiled: a macro is not expanded, so a stub inside a
-macro's definition is not seen, and a function a macro defines, NAME(args) {, is named after
-the macro and its arguments; every branch of an #if is read, except those #if 0 and #if 1
-leave out, and a definition whose head differs between branches unbalances the braces (the
-summary names the file); template arguments are dropped from names, so a
-specialization counts with its template, and overloads count as one function; a stub in a
-lambda belongs to the function around it, and to its file outside any function; using
-namespace and aliases are not resolved; a function only declared is not counted unless a
-_STUB macro marks it; a TODO(#N) comment counts as a stub of its function, a mere note
-included; any macro whose name ends in _STUB or NOT_IMPLEMENTED is taken for a marker.
-
-Exit status: 0 when the census is written, 1 with --strict when a tracked stub cites no issue,
-2 on a usage error or a root that is not a directory.
+Exit status: 0 when the census is written, 1 when --strict fails, 2 on a usage error.
 """
 
 import argparse
@@ -76,7 +42,7 @@ import subprocess
 import sys
 
 EXTENSIONS = {".c", ".h", ".cpp", ".hpp", ".inl", ".cc"}
-STATUSES = ("existe", "partiel", "cible")
+STATUSES = ("exists", "partial", "target")
 
 LEXEMES = re.compile(
     r"""(?P<raw>\b(?:u8|u|U|L)?R"(?P<delimiter>[^()\\\s"]{0,16})\((?P<raw_body>[\s\S]*?)\)(?P=delimiter)")
@@ -712,11 +678,11 @@ def census(root, includes, excludes):
 
     for entry in scopes.values():
         if entry["markers"] == 0:
-            entry["status"] = "existe"
+            entry["status"] = "exists"
         elif len(entry["stubbed"]) == len(entry["functions"]):
-            entry["status"] = "cible"
+            entry["status"] = "target"
         else:
-            entry["status"] = "partiel"
+            entry["status"] = "partial"
     for marker in markers:
         if marker.function is not None:
             marker.scope = marker.function.scope_name()
@@ -778,10 +744,10 @@ def summary(result, markers, scopes, doubts):
     totals = result["totals"]
     lines = [f"# Scaffold census of {result['repo']}", ""]
     lines.append(f"At commit {result['commit'] or '(not a git repository)'}, generated {result['generated']}.")
-    lines += ["", "| Tracked stubs | Untracked forms | Tracked without an issue | Scopes cible | partiel | existe |",
+    lines += ["", "| Tracked stubs | Untracked forms | Tracked without an issue | Scopes target | partial | exists |",
               "|---:|---:|---:|---:|---:|---:|",
-              f"| {totals['tracked']} | {totals['untracked']} | {totals['without_issue']} | {totals['scopes']['cible']} "
-              f"| {totals['scopes']['partiel']} | {totals['scopes']['existe']} |", ""]
+              f"| {totals['tracked']} | {totals['untracked']} | {totals['without_issue']} | {totals['scopes']['target']} "
+              f"| {totals['scopes']['partial']} | {totals['scopes']['exists']} |", ""]
 
     def owner_status(marker):
         entry = scopes[marker.owner]
@@ -864,8 +830,8 @@ def main():
     totals = result["totals"]
     if arguments.json or arguments.markdown:
         print(f"{result['repo']}: {totals['tracked']} tracked, {totals['untracked']} untracked, "
-              f"{totals['without_issue']} tracked without an issue; scopes {totals['scopes']['cible']} cible, "
-              f"{totals['scopes']['partiel']} partiel, {totals['scopes']['existe']} existe")
+              f"{totals['without_issue']} tracked without an issue; scopes {totals['scopes']['target']} target, "
+              f"{totals['scopes']['partial']} partial, {totals['scopes']['exists']} exists")
         for file, reasons in sorted(doubts.items()):
             print(f"{file}: stubs attached to the file, {'; '.join(reasons)}")
     else:

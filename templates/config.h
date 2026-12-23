@@ -454,23 +454,13 @@
 /**
  * @name Stubs: a function declared before it is written
  *
- * A scaffold declares its API before the bodies exist. A stub that returned a plausible
- * default would look like a working feature in every test that touches it, so an unwritten
- * body stops the program where it stands instead, and names the issue that will write it.
- * The text starts with that issue: "#317 ..." for one of this repository, "LplKernel#350 ..."
- * for one of another.
+ * Both texts start with the issue that will write the body: "#317 ...", or "LplKernel#350 ...".
  *
  * @code
  * LAPLACE_TEMPLATE_STUB("#317 haptic pulse") void haptic_pulse(int actuator);
  *
- * void haptic_pulse(int actuator)
- * {
- *     LAPLACE_TEMPLATE_NOT_IMPLEMENTED("#317 map the world position to the nearest actuator");
- * }
+ * void haptic_pulse(int actuator) { LAPLACE_TEMPLATE_NOT_IMPLEMENTED("#317 haptic pulse"); }
  * @endcode
- *
- * tools/scaffold-census.py counts both markers, per class and per namespace, with the issues
- * they cite.
  * @{
  */
 
@@ -488,45 +478,27 @@
 #endif
 
 /**
- * @brief Stops the program at a stub, saying where it stands and what is missing.
+ * @brief Stops the program at a stub. Each repository defines it once, with its own way of failing.
  *
- * Declared here and defined once by each repository, with the way that repository fails:
- * a panic in ring 0 for LplKernel, lpl::core::detail::assertFail on the host for LplPlugin.
- * It never returns, in a release build as in a debug one.
- *
- * @param file The stub's source file, from __FILE__.
- * @param line The stub's line, from __LINE__.
- * @param what What is missing, starting with the issue that will write it.
+ * @param file The stub's source file.
+ * @param line The stub's line.
+ * @param what What is missing.
  */
 LAPLACE_TEMPLATE_EXTERN_C LAPLACE_TEMPLATE_NORETURN void LAPLACE_TEMPLATE_not_implemented(const char *file, int line, const char *what);
 
 /**
- * @brief Fails loudly, at run time, in the body of a function that is not written yet.
+ * @brief Stops the program in a body not written yet, in a release build too.
  *
- * @details Unlike an assertion, it stays in a release build: the state it marks is one the
- *          program reaches on purpose, until the body is written. The handler never returns,
- *          so a function that returns a value needs no placeholder return after it. Compiles
- *          in C11 and C++, hosted or freestanding: it needs no libc.
- *
- * @param what A string literal (anything else does not compile), starting with the issue:
- *             "#317 map the world position to the nearest actuator".
+ * @param what A string literal; no return is needed after it.
  */
 #define LAPLACE_TEMPLATE_NOT_IMPLEMENTED(what) LAPLACE_TEMPLATE_not_implemented(__FILE__, __LINE__, "" what)
 
 /**
- * @brief Marks the declaration of a function not written yet, so that every call to it warns at compile time.
+ * @brief Makes each call to a function not written yet warn at compile time.
  *
- * @details The warning is the compiler's deprecation warning, "not implemented: " followed by
- *          @p msg: [[deprecated]] in C++14 and C23, __attribute__((deprecated)) with GCC and
- *          Clang before those, nothing with other compilers. The declaration and the definition
- *          do not warn; each call does. Defining LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS removes
- *          the attribute.
+ * With -Werror, pass -Wno-error=deprecated-declarations or define LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS.
  *
- *          A build with -Werror, such as LplPlugin's set_warnings("allextra", "error"), turns
- *          each call into an error, unless it also passes -Wno-error=deprecated-declarations
- *          or defines LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS.
- *
- * @param msg A string literal, starting with the issue: "#317 haptic pulse".
+ * @param msg A string literal.
  */
 #if defined(LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS)
     #define LAPLACE_TEMPLATE_STUB(msg)

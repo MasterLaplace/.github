@@ -190,72 +190,23 @@ python3 tools/compare-images.py --compare before/ after/ --out build/compare-ima
 tools/test-compare-images.sh                                                                         # the comparison and the images branch, tested
 ```
 
-`templates/config.h` also gives a scaffold two markers, for an API declared before it is written.
-`<PREFIX>_NOT_IMPLEMENTED("#317 map the world position to the nearest actuator")` in a body stops
-the program there, in a release build too, through `<PREFIX>_not_implemented(file, line, what)`, a
-handler each repository defines once with its own way of failing: a panic in LplKernel,
-`assertFail` in LplPlugin. `<PREFIX>_STUB("#317 haptic pulse")` on a declaration makes each call to
-the function warn at compile time, which a build with `-Werror`, such as LplPlugin's, turns into an
-error unless it passes `-Wno-error=deprecated-declarations` or defines
-`<PREFIX>_DISABLE_STUB_WARNINGS`. Both texts start with the issue that will write the body, from the
-repository (`#317`) or another (`LplKernel#350`).
-
-`tools/scaffold-census.py` counts the stubs of a repository's C and C++ files: the tracked ones (a
-call to any `..._NOT_IMPLEMENTED`, a declaration under any `..._STUB`) and, in a list of their own
-with the exact text found, the older forms to migrate (`LPL_ASSERT(false && "unimplemented")`,
-`TODO(#N)` comments, `LPL_TODO`). It gives each stub the qualified name of the function it stands
-in, `lpl::haptic::HapticManager::playAtPosition`, and each class, namespace and file a status: `existe`
-when it holds no stub, `partiel` when it holds a stub and a function without one, `cible` when every
-function in it is a stub, or when it only declares. The JSON is what the diagrams are coloured from; for LplPlugin's haptic module,
-`--include haptic --json census.json` at 61fcd8f writes, its scopes cut to one:
-
-```json
-{"repo": "LplPlugin", "commit": "61fcd8f", "generated": "2026-12-16T16:00:00Z",
- "totals": {"tracked": 0, "untracked": 1, "without_issue": 0, "scopes": {"existe": 3, "partiel": 3, "cible": 0}},
- "stubs": [],
- "untracked": [{"file": "haptic/src/HapticManager.cpp", "line": 50, "form": "LPL_ASSERT(false && \"unimplemented\")",
-                "scope": "lpl::haptic::HapticManager::playAtPosition", "issues": ["#317"]}],
- "scopes": {"lpl::haptic::HapticManager": {"kind": "class", "functions": 8, "stubbed": 1, "status": "partiel"}}}
-```
-
-It reads the code without compiling it: comments, literals and preprocessor lines are set aside, and a small brace analyser follows namespaces, classes and function definitions.
-What it cannot see is in its usage: a macro is not expanded, so a stub inside a macro's definition
-is missed and a function a macro defines is named after the macro; every branch of an `#if` is
-read, except those `#if 0` and `#if 1` leave out; template arguments are dropped, so a specialization counts with its template and overloads
-count as one function; a stub in a lambda belongs to the function around it; `using namespace` is
-not resolved; a `TODO(#N)` comment counts as a stub, a mere note included. A file whose braces do not
-balance as read keeps its stubs attached to the file, and the summary says so.
-
-`actions/scaffold-census` runs it on the repository's checkout and writes the summary to the run's,
-from `.github/workflows/scaffold.yml`:
+`templates/config.h` marks what is declared before it is written: `<PREFIX>_NOT_IMPLEMENTED("#317 ...")`
+stops the program in an unwritten body, through a handler each repository defines, and
+`<PREFIX>_STUB("#317 ...")` makes each call to the function warn at compile time.
+`tools/scaffold-census.py` counts both, and says for each class, namespace and file whether it `exists`,
+is `partial` or is only a `target`. `actions/scaffold-census` writes that to the run's summary:
 
 ```yaml
-name: Scaffold
-on:
-  pull_request:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-jobs:
-  census:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: MasterLaplace/.github/actions/scaffold-census@<commit> # main
-        with:
-          exclude: render/include/stb_image.h render/include/tiny_obj_loader.h
-          json-out: build/scaffold-census.json
+- uses: MasterLaplace/.github/actions/scaffold-census@<commit> # main
+  with:
+    exclude: render/include/stb_image.h
+    strict: true   # fails on a stub that cites no issue
 ```
 
-Its other inputs: `include` (globs, every C and C++ file when empty), `strict` (false: true fails
-on a tracked stub that cites no issue) and `markdown-out`.
-
 ```bash
-python3 -I tools/scaffold-census.py ../LplPlugin                                  # the summary, on stdout
-python3 -I tools/scaffold-census.py ../LplPlugin --all --json census.json --markdown census.md
-python3 -I tools/scaffold-census.py ../LplKernel --strict --exclude 'kernel/tests'  # 1 when a tracked stub cites no issue
-tools/test-scaffold-census.sh                                                      # the census, tested
+python3 -I tools/scaffold-census.py --help         # the options, and what it cannot see
+python3 -I tools/scaffold-census.py ../LplPlugin   # the summary, on stdout
+tools/test-scaffold-census.sh                      # the census, tested
 ```
 
 A change to any of these goes through a pull request here, like code.

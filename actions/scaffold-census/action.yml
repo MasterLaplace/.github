@@ -1,9 +1,7 @@
 name: Census of the scaffold's stubs
 description: >-
-  Count the repository's stubs, tracked (a NOT_IMPLEMENTED call, a _STUB declaration) and
-  untracked (the older forms to migrate), and say for each class, namespace and file whether it
-  exists, is partial or is only a target. Writes the summary to the run's summary, and the census
-  to json-out and markdown-out when they are given. Runs tools/scaffold-census.py on the checkout.
+  Count the repository's stubs with tools/scaffold-census.py, and write what exists, is partial or
+  is only a target to the run's summary.
 
 inputs:
   include:
