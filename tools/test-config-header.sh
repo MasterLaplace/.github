@@ -7,8 +7,9 @@ Usage: test-config-header.sh
 
 Tests templates/config.h and tools/check-config-header.sh: the template compiles with
 every compiler found (C11 and C++, hosted and freestanding, i686-elf when $CROSS_BIN or
-PATH has it), a requirement refuses a version too old or of another major, and the check
-passes a faithful copy, fails a drifted one, and --write repairs it.
+PATH has it), a stub stops the program or warns at each call, a requirement refuses a
+version too old or of another major, and the check passes a faithful copy, fails a drifted
+one, and --write repairs it.
 Prints one PASS or FAIL line per check, then ALL PASS or the number of failures.
 EOF
 }
@@ -28,6 +29,8 @@ record() {
     if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; failures=$((failures + 1)); fi
 }
 
+export LC_ALL=C
+
 expect_success() { local label="$1"; shift; "$@" > "$work/out" 2>&1; record $? "$label"; }
 expect_failure() {
     local label="$1" pattern="$2"; shift 2
@@ -44,7 +47,16 @@ set_version() {
     sed -i -E "s/(define $1_VERSION_MAJOR) [0-9]+/\\1 $2/; s/(define $1_VERSION_MINOR) [0-9]+/\\1 $3/; s/(define $1_VERSION_PATCH) [0-9]+/\\1 $4/" "$5"
 }
 
-printf '#include "%s"\n#if !LAPLACE_TEMPLATE_PREREQ_VERSION(0, 1, 0) || LAPLACE_TEMPLATE_PREREQ_VERSION(0, 1, 1)\n#error "version arithmetic"\n#endif\nconst char *config = LAPLACE_TEMPLATE_CONFIG_STRING;\n' "$template" > "$work/probe.c"
+cat > "$work/probe.c" <<EOF
+#include "$template"
+#if !LAPLACE_TEMPLATE_PREREQ_VERSION(0, 1, 0) || LAPLACE_TEMPLATE_PREREQ_VERSION(0, 1, 1)
+#error "version arithmetic"
+#endif
+const char *config = LAPLACE_TEMPLATE_CONFIG_STRING;
+LAPLACE_TEMPLATE_STUB("#1 a function declared before it is written") int declared(int value);
+int declared(int value) { return value; }
+int unwritten(void) { LAPLACE_TEMPLATE_NOT_IMPLEMENTED("#1 a body not written yet"); }
+EOF
 cp "$work/probe.c" "$work/probe.cpp"
 
 for compiler in gcc clang; do
@@ -68,6 +80,45 @@ for candidate in "$cross/i686-elf-gcc" "$(command -v i686-elf-gcc 2>/dev/null)";
 done
 gcc -std=c11 -DLPL_TARGET_KERNEL=1 -E -dM "$work/probe.c" > "$work/macros"
 grep -q 'LAPLACE_TEMPLATE_SYSTEM_STRING "Laplace Kernel"' "$work/macros"; record $? "LPL_TARGET_KERNEL=1 selects the Laplace Kernel, whatever the compiler"
+
+cat > "$work/handler.c" <<EOF
+#include "$template"
+#include <stdio.h>
+#include <stdlib.h>
+LAPLACE_TEMPLATE_EXTERN_C void LAPLACE_TEMPLATE_not_implemented(const char *file, int line, const char *what)
+{
+    printf("stopped at %s:%d: %s\\n", file, line, what);
+    exit(3);
+}
+static int unwritten(void) { LAPLACE_TEMPLATE_NOT_IMPLEMENTED("#317 map the world position to the nearest actuator"); }
+int main(void) { return unwritten(); }
+EOF
+cp "$work/handler.c" "$work/handler.cpp"
+for pair in gcc:c11:c g++:c++17:cpp clang:c11:c clang++:c++17:cpp; do
+    IFS=: read -r compiler standard extension <<< "$pair"
+    command -v "$compiler" > /dev/null || continue
+    rm -f "$work/handler"
+    "$compiler" -std="$standard" -Wall -Wextra -Werror "$work/handler.$extension" -o "$work/handler" > "$work/out" 2>&1
+    "$work/handler" > "$work/out" 2>&1
+    [ $? -eq 3 ] && grep -qF "stopped at $work/handler.$extension:9: #317 map the world position to the nearest actuator" "$work/out"
+    record $? "$compiler, $standard: a stub's call reaches the handler with its file, line and text"
+done
+printf '#include "%s"\nvoid named(const char *what) { LAPLACE_TEMPLATE_NOT_IMPLEMENTED(what); }\n' "$template" > "$work/variable.c"
+expect_failure "a stub refuses a text that is not a string literal" "expected ')' before 'what'" gcc -std=c11 -c "$work/variable.c" -o /dev/null
+
+printf '#include "%s"\nLAPLACE_TEMPLATE_STUB("#317 haptic pulse") int pulse(int actuator);\nint caller(void) { return pulse(1); }\n' "$template" > "$work/caller.c"
+cp "$work/caller.c" "$work/caller.cpp"
+for pair in gcc:c11:c g++:c++11:cpp g++:c++17:cpp clang:c11:c clang++:c++17:cpp; do
+    IFS=: read -r compiler standard extension <<< "$pair"
+    command -v "$compiler" > /dev/null || continue
+    "$compiler" -std="$standard" -Wall -Wextra -c "$work/caller.$extension" -o /dev/null > "$work/out" 2>&1
+    grep -E "caller\.$extension:3:[0-9]+: warning: .*not implemented: #317 haptic pulse" "$work/out" > /dev/null
+    record $? "$compiler, $standard: a call to a stubbed function warns where it stands"
+    expect_success "$compiler, $standard: LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS silences it under -Werror" \
+        "$compiler" -std="$standard" -DLAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS -Wall -Wextra -Werror -c "$work/caller.$extension" -o /dev/null
+done
+expect_failure "-Werror turns the stub's warning into an error" "deprecated-declarations" gcc -std=c11 -Wall -Werror -c "$work/caller.c" -o /dev/null
+expect_success "-Wno-error=deprecated-declarations keeps it a warning under -Werror" gcc -std=c11 -Wall -Werror -Wno-error=deprecated-declarations -c "$work/caller.c" -o /dev/null
 
 for real in KERNEL:LplKernel LPLPLUGIN:LplPlugin LPLKNOWLEDGE:LplKnowledge LPLASSISTANT:LplAssistant; do
     make_copy "${real#*:}" "${real#*:}" "${real%%:*}"

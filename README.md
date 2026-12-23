@@ -190,4 +190,23 @@ python3 tools/compare-images.py --compare before/ after/ --out build/compare-ima
 tools/test-compare-images.sh                                                                         # the comparison and the images branch, tested
 ```
 
+`templates/config.h` marks what is declared before it is written: `<PREFIX>_NOT_IMPLEMENTED("#317 ...")`
+stops the program in an unwritten body, through a handler each repository defines, and
+`<PREFIX>_STUB("#317 ...")` makes each call to the function warn at compile time.
+`tools/scaffold-census.py` counts both, and says for each class, namespace and file whether it `exists`,
+is `partial` or is only a `target`. `actions/scaffold-census` writes that to the run's summary:
+
+```yaml
+- uses: MasterLaplace/.github/actions/scaffold-census@<commit> # main
+  with:
+    exclude: render/include/stb_image.h
+    strict: true   # fails on a stub that cites no issue
+```
+
+```bash
+python3 -I tools/scaffold-census.py --help         # the options, and what it cannot see
+python3 -I tools/scaffold-census.py ../LplPlugin   # the summary, on stdout
+tools/test-scaffold-census.sh                      # the census, tested
+```
+
 A change to any of these goes through a pull request here, like code.

@@ -452,6 +452,66 @@
 /** @} */
 
 /**
+ * @name Stubs: a function declared before it is written
+ *
+ * Both texts start with the issue that will write the body: "#317 ...", or "LplKernel#350 ...".
+ *
+ * @code
+ * LAPLACE_TEMPLATE_STUB("#317 haptic pulse") void haptic_pulse(int actuator);
+ *
+ * void haptic_pulse(int actuator) { LAPLACE_TEMPLATE_NOT_IMPLEMENTED("#317 haptic pulse"); }
+ * @endcode
+ * @{
+ */
+
+/** A function that never returns, in C++11, C11 and C23, hosted or freestanding. */
+#if defined(__cplusplus) && __cplusplus >= 201103L
+    #define LAPLACE_TEMPLATE_NORETURN [[noreturn]]
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L && __STDC_VERSION__ < 202311L
+    #define LAPLACE_TEMPLATE_NORETURN _Noreturn
+#elif defined(__GNUC__) || defined(__clang__)
+    #define LAPLACE_TEMPLATE_NORETURN __attribute__((__noreturn__))
+#elif defined(_MSC_VER)
+    #define LAPLACE_TEMPLATE_NORETURN __declspec(noreturn)
+#else
+    #define LAPLACE_TEMPLATE_NORETURN
+#endif
+
+/**
+ * @brief Stops the program at a stub. Each repository defines it once, with its own way of failing.
+ *
+ * @param file The stub's source file.
+ * @param line The stub's line.
+ * @param what What is missing.
+ */
+LAPLACE_TEMPLATE_EXTERN_C LAPLACE_TEMPLATE_NORETURN void LAPLACE_TEMPLATE_not_implemented(const char *file, int line, const char *what);
+
+/**
+ * @brief Stops the program in a body not written yet, in a release build too.
+ *
+ * @param what A string literal; no return is needed after it.
+ */
+#define LAPLACE_TEMPLATE_NOT_IMPLEMENTED(what) LAPLACE_TEMPLATE_not_implemented(__FILE__, __LINE__, "" what)
+
+/**
+ * @brief Makes each call to a function not written yet warn at compile time.
+ *
+ * With -Werror, pass -Wno-error=deprecated-declarations or define LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS.
+ *
+ * @param msg A string literal.
+ */
+#if defined(LAPLACE_TEMPLATE_DISABLE_STUB_WARNINGS)
+    #define LAPLACE_TEMPLATE_STUB(msg)
+#elif (defined(__cplusplus) && __cplusplus >= 201402L) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+    #define LAPLACE_TEMPLATE_STUB(msg) [[deprecated("not implemented: " msg)]]
+#elif defined(__GNUC__) || defined(__clang__)
+    #define LAPLACE_TEMPLATE_STUB(msg) __attribute__((deprecated("not implemented: " msg)))
+#else
+    #define LAPLACE_TEMPLATE_STUB(msg)
+#endif
+/** @} */
+
+/**
  * @name Version
  *
  * The version packs into one integer the way Vulkan's VK_MAKE_API_VERSION does: 7 bits
