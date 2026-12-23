@@ -32,6 +32,8 @@ record() {
     if [ "$1" -eq 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; failures=$((failures + 1)); fi
 }
 
+export LC_ALL=C
+
 expect_success() { local label="$1"; shift; "$@" > "$work/out" 2>&1; record $? "$label"; }
 expect_failure() {
     local label="$1" pattern="$2"; shift 2
